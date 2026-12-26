@@ -1,6 +1,6 @@
 import base64, json, os, threading, time, uuid
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import httpx
 import config as cfg
 
@@ -197,6 +197,7 @@ def get_user(uid, name="", username=""):
             "plan": "", "plan_expiry": "", "state": "", "state_data": {},
             "chat_history": [], "referral_code": ref, "referred_by": "",
             "merchant": None, "welcome_bonus": 20, "kb_inline": True,
+            "trial_points": cfg.TRIAL_POINTS, "trial_until": (datetime.now(timezone.utc) + timedelta(days=cfg.TRIAL_DAYS)).isoformat(),
         }
         db["users"][uid] = u
         save_db()
@@ -206,6 +207,10 @@ def get_user(uid, name="", username=""):
             u["name"] = name
         if username is not None and username != "":
             u["username"] = username
+        if "trial_until" not in u:
+            u["trial_points"] = cfg.TRIAL_POINTS
+            u["trial_until"] = (datetime.now(timezone.utc) + timedelta(days=cfg.TRIAL_DAYS)).isoformat()
+            save_db()
     return u
 
 def free_chat_left(u, db=None):
@@ -214,6 +219,28 @@ def free_chat_left(u, db=None):
         u["free_chat_date"] = today()
         u["free_chat_used"] = 0
     return max(0, int(db["settings"].get("free_chat_daily", 5)) - int(u.get("free_chat_used", 0)))
+
+def trial_active(u):
+    exp = u.get("trial_until") or ""
+    if not exp:
+        return False
+    try:
+        return datetime.fromisoformat(exp) > datetime.now(timezone.utc)
+    except Exception:
+        return False
+
+def trial_left(u):
+    if not trial_active(u):
+        return 0
+    return max(0, int(u.get("trial_points", 0)))
+
+def trial_days_left(u):
+    exp = u.get("trial_until") or ""
+    try:
+        d = datetime.fromisoformat(exp) - datetime.now(timezone.utc)
+        return max(0, (d.total_seconds() + 86399) // 86400)
+    except Exception:
+        return 0
 
 def plan_active(u):
     if not u.get("plan"):
