@@ -116,10 +116,6 @@ async def send_menu(chat_id, u):
         p = st.get_db()["settings"]["plans"].get(u.get("plan"), {})
         plan = f"\n⭐ اشتراكك: {p.get('name', u.get('plan'))} حتى {fmt_time(u.get('plan_expiry',''))}"
     txt = f"أهلاً {tg.esc(u.get('name',''))} 👋\nرصيدك: <b>{u.get('points',0)}</b> نقطة | محادثات مجانية اليوم: {left}{plan}\n\nاختر خدمة من الأزرار أدناه."
-    if not u.get("kb_inline"):
-        await tg.send_message(chat_id, "✅ تم تحديث القائمة: صارت الأزرار داخل الرسالة ولا تغطي مكان الكتابة.", {"remove_keyboard": True})
-        u["kb_inline"] = True
-        st.save_db()
     await tg.send_message(chat_id, txt, MAIN_KB)
 
 async def show_account(chat_id, u):
@@ -143,6 +139,7 @@ async def show_account(chat_id, u):
         [btn("🛍️ شراء نقاط", "acc:buy"), btn("⭐ الاشتراكات", "acc:plans")],
         [btn("🎟️ كود شحن", "acc:code"), btn("🎁 دعوة صديق", "acc:ref")],
         [btn("🧾 طلبات الشراء", "acc:payments")],
+        [btn("🔙 رجوع", "end")],
     ]
     await tg.send_message(chat_id, txt, kb(rows))
 
@@ -163,6 +160,7 @@ async def show_services(chat_id, u):
         [btn("➕ طلب خدمة جديد", "ord:new")],
         [btn("📋 طلباتي", "ord:list"), btn("🧰 مزودو الخدمات", "prov:list")],
         [btn("🏪 أضف نشاطك للمزودين", "prov:add")],
+        [btn("🔙 رجوع", "end")],
     ]
     await tg.send_message(chat_id, txt, kb(rows))
 
@@ -181,6 +179,7 @@ async def show_files_menu(chat_id, u):
         [btn("🔎 OCR قراءة صورة", "file:ocr"), btn("📝 قراءة Word", "file:docx")],
         [btn("🔳 رمز QR", "file:qr"), btn("📑 تحليل Excel", "file:excel")],
         [btn("🧾 سيرة ذاتية Word", "file:cv")],
+        [btn("🔙 رجوع", "end")],
     ]
     await tg.send_message(chat_id, txt, kb(rows))
 
@@ -194,7 +193,7 @@ async def show_merchant(chat_id, u):
             "باقة التاجر تمنحك صفحة نشاط داخل منصة مُنجِز، واستقبال طلبات ومواعيد غير محدودة، و100 نقطة شهرياً.\n"
             f"السعر: {db['settings']['plans']['merchant']['price']} ريال / شهر."
         )
-        await tg.send_message(chat_id, txt, kb([[btn("⭐ اشترك في باقة التاجر", "plan:merchant")], [btn("💎 حسابي", "acc:menu")]]))
+        await tg.send_message(chat_id, txt, kb([[btn("⭐ اشترك في باقة التاجر", "plan:merchant")], [btn("💎 حسابي", "acc:menu")], [btn("🔙 رجوع", "end")]]))
         return
     if not m:
         m = {"name": u.get("name"), "category": "", "desc": "", "phone": "", "city": ""}
@@ -215,6 +214,7 @@ async def show_merchant(chat_id, u):
         [btn("✏️ تعديل بيانات الصفحة", "mer:edit")],
         [btn("📥 طلباتي الواردة", "mer:orders"), btn("📅 مواعيدي", "appt:list")],
         [btn("📣 طلب إعلان", "ad:req")],
+        [btn("🔙 رجوع", "end")],
     ]
     await tg.send_message(chat_id, txt, kb(rows))
 
@@ -231,6 +231,7 @@ async def show_appts(chat_id, u):
             txt += f"• {tg.esc(a['title'])} — {fmt_time(a['when'])}\n"
             rows.append([btn(f"🗑️ حذف {a['title'][:20]}", f"appt:del:{a['id']}")])
     rows.append([btn("➕ إضافة موعد", "appt:new")])
+    rows.append([btn("🔙 رجوع", "end")])
     await tg.send_message(chat_id, txt, kb(rows))
 
 async def show_ads(chat_id, u):
@@ -246,13 +247,13 @@ async def show_ads(chat_id, u):
     else:
         txt += "لا توجد إعلانات حالياً.\n"
     txt += "للإعلان هنا أو إضافة قناتك تواصل مع الإدارة عبر زر «طلب إعلان»."
-    await tg.send_message(chat_id, txt, kb([[btn("📢 طلب إعلان", "ad:req")]]))
+    await tg.send_message(chat_id, txt, kb([[btn("📢 طلب إعلان", "ad:req")], [btn("🔙 رجوع", "end")]]))
 
 async def show_providers(chat_id, u, page=0):
     db = st.get_db()
     provs = [p for p in db["providers"] if p.get("active", True)]
     if not provs:
-        await tg.send_message(chat_id, "🧰 لا يوجد مزودو خدمات منشورون بعد. يمكنك إضافة نشاطك عبر «أضف نشاطك للمزودين».", kb([[btn("➕ أضف نشاطك", "prov:add")]]))
+        await tg.send_message(chat_id, "🧰 لا يوجد مزودو خدمات منشورون بعد. يمكنك إضافة نشاطك عبر «أضف نشاطك للمزودين».", kb([[btn("➕ أضف نشاطك", "prov:add")], [btn("🔙 رجوع", "end")]]))
         return
     provs.sort(key=lambda p: p.get("created_at", ""), reverse=True)
     chunk = provs[page*5:(page+1)*5]
@@ -268,6 +269,7 @@ async def show_providers(chat_id, u, page=0):
     if nav:
         rows.append(nav)
     rows.append([btn("➕ أضف نشاطك", "prov:add")])
+    rows.append([btn("🔙 رجوع", "end")])
     await tg.send_message(chat_id, txt, kb(rows))
 
 async def show_orders(chat_id, u):
@@ -275,12 +277,12 @@ async def show_orders(chat_id, u):
     mine = [o for o in db["orders"] if str(o.get("user_id")) == str(u.get("id"))]
     mine.sort(key=lambda o: o.get("created_at", ""), reverse=True)
     if not mine:
-        await tg.send_message(chat_id, "📋 لا توجد طلبات بعد.", kb([[btn("➕ طلب خدمة جديد", "ord:new")]]))
+        await tg.send_message(chat_id, "📋 لا توجد طلبات بعد.", kb([[btn("➕ طلب خدمة جديد", "ord:new")], [btn("🔙 رجوع", "end")]]))
         return
     txt = "📋 <b>طلباتي</b>\n\n"
     for o in mine[:10]:
         txt += f"• طلب <code>{o['id']}</code>: {tg.esc(o.get('service',''))}\nالحالة: {status_ar(o.get('status','new'))} — {fmt_time(o.get('created_at',''))}\n\n"
-    await safe_send(chat_id, txt, kb([[btn("➕ طلب خدمة جديد", "ord:new")]]))
+    await safe_send(chat_id, txt, kb([[btn("➕ طلب خدمة جديد", "ord:new")], [btn("🔙 رجوع", "end")]]))
 
 def status_ar(s):
     return {"new":"جديد","processing":"قيد التنفيذ","done":"مكتمل","cancelled":"ملغي","pending":"بانتظار الدفع","paid":"مدفوع","active":"نشط"}.get(s, s)
@@ -290,24 +292,24 @@ async def show_merchant_orders(chat_id, u):
     mine = [o for o in db["orders"] if str(o.get("provider_id", "")) == str(u.get("id"))]
     mine.sort(key=lambda o: o.get("created_at", ""), reverse=True)
     if not mine:
-        await tg.send_message(chat_id, "📥 لا توجد طلبات واردة لنشاطك بعد.")
+        await tg.send_message(chat_id, "📥 لا توجد طلبات واردة لنشاطك بعد.", kb([[btn("🔙 رجوع", "end")]]))
         return
     txt = "📥 <b>طلبات نشاطي</b>\n\n"
     for o in mine[:12]:
         txt += f"• <code>{o['id']}</code> {tg.esc(o.get('service',''))}\nمن: {tg.esc(o.get('name',''))} — {tg.esc(o.get('phone',''))}\nالحالة: {status_ar(o.get('status','new'))}\n\n"
-    await safe_send(chat_id, txt)
+    await safe_send(chat_id, txt, kb([[btn("🔙 رجوع", "end")]]))
 
 async def show_payments(chat_id, u):
     db = st.get_db()
     mine = [p for p in db["payments"] if str(p.get("user_id")) == str(u.get("id"))]
     mine.sort(key=lambda p: p.get("created_at", ""), reverse=True)
     if not mine:
-        await tg.send_message(chat_id, "🧾 لا توجد طلبات شراء بعد.", kb([[btn("🛍️ شراء نقاط", "acc:buy")]]))
+        await tg.send_message(chat_id, "🧾 لا توجد طلبات شراء بعد.", kb([[btn("🛍️ شراء نقاط", "acc:buy")], [btn("🔙 رجوع", "end")]]))
         return
     txt = "🧾 <b>طلبات الشراء</b>\n\n"
     for p in mine[:10]:
         txt += f"• <code>{p['id']}</code> — {tg.esc(p.get('label',''))} — {p.get('price',0)} ريال — {status_ar(p.get('status','pending'))}\n"
-    await safe_send(chat_id, txt)
+    await safe_send(chat_id, txt, kb([[btn("🔙 رجوع", "end")]]))
 
 async def show_plans(chat_id, u):
     db = st.get_db()
@@ -317,6 +319,7 @@ async def show_plans(chat_id, u):
         txt += f"🔹 <b>{tg.esc(p['name'])}</b> — {p['price']} ريال / {p.get('days',30)} يوم\n{p.get('desc','')}\nنقاط: {p.get('points',0)}\n\n"
         rows.append([btn(f"اشترك: {p['name']} ({p['price']} ريال)", f"plan:{pid}")])
     txt += "بعد الطلب يتواصل معك المدير لتأكيد الدفع ثم يُفعّل الاشتراك تلقائياً."
+    rows.append([btn("🔙 رجوع", "end")])
     await tg.send_message(chat_id, txt, kb(rows))
 
 async def show_buy(chat_id, u):
@@ -327,6 +330,7 @@ async def show_buy(chat_id, u):
         txt += f"\n• {b['label']} = {b['price']} ريال"
         rows.append([btn(f"{b['label']} — {b['price']} ريال", f"buy:{b['id']}")])
     txt += "\n\nالدفع عبر محافظ جيب / ONE CASH / كاش. بعد الطلب يتواصل معك المدير."
+    rows.append([btn("🔙 رجوع", "end")])
     await tg.send_message(chat_id, txt, kb(rows))
 
 async def create_payment(u, chat_id, kind, item):
