@@ -66,6 +66,7 @@ def price_of(kind, db=None, u=None):
 
 def charge(u, kind, allow_free_chat=True):
     db = st.get_db()
+    u["_trial_charge"] = 0
     if kind == "chat" and allow_free_chat:
         left = st.free_chat_left(u, db)
         if left > 0:
@@ -73,15 +74,28 @@ def charge(u, kind, allow_free_chat=True):
             st.save_db()
             return 0, True
     cost = price_of(kind, db, u)
-    if int(u.get("points", 0)) < cost:
+    tp = st.trial_left(u)
+    use_trial = min(tp, cost)
+    pay = cost - use_trial
+    if int(u.get("points", 0)) < pay:
         return None, False
-    u["points"] = int(u.get("points", 0)) - cost
+    if use_trial:
+        u["trial_points"] = tp - use_trial
+    if pay:
+        u["points"] = int(u.get("points", 0)) - pay
+    u["_trial_charge"] = use_trial
     st.save_db()
     return cost, False
 
 def refund(u, cost, free_used=False):
+    tc = int(u.pop("_trial_charge", 0) or 0)
     if cost and cost > 0:
-        u["points"] = int(u.get("points", 0)) + int(cost)
+        trial_back = min(int(cost), tc)
+        if trial_back:
+            u["trial_points"] = int(u.get("trial_points", 0)) + trial_back
+        rest = int(cost) - trial_back
+        if rest > 0:
+            u["points"] = int(u.get("points", 0)) + rest
     if free_used:
         u["free_chat_used"] = max(0, int(u.get("free_chat_used", 0)) - 1)
     st.save_db()
@@ -115,7 +129,9 @@ async def send_menu(chat_id, u):
     if st.plan_active(u):
         p = st.get_db()["settings"]["plans"].get(u.get("plan"), {})
         plan = f"\n⭐ اشتراكك: {p.get('name', u.get('plan'))} حتى {fmt_time(u.get('plan_expiry',''))}"
-    txt = f"أهلاً {tg.esc(u.get('name',''))} 👋\nرصيدك: <b>{u.get('points',0)}</b> نقطة | محادثات مجانية اليوم: {left}{plan}\n\nاختر خدمة من الأزرار أدناه."
+    trial = st.trial_left(u)
+    trial_txt = f"\n🎁 نقاط التجربة المجانية: <b>{trial}</b> (تنتهي {fmt_time(u.get('trial_until',''))})" if trial > 0 else ""
+    txt = f"أهلاً {tg.esc(u.get('name',''))} 👋\nرصيدك: <b>{u.get('points',0)}</b> نقطة | محادثات مجانية اليوم: {left}{plan}{trial_txt}\n\nاختر خدمة من الأزرار أدناه."
     await tg.send_message(chat_id, txt, MAIN_KB)
 
 async def show_account(chat_id, u):
@@ -125,11 +141,14 @@ async def show_account(chat_id, u):
     if st.plan_active(u):
         p = db["settings"]["plans"].get(u.get("plan"), {})
         plan_txt = f"{p.get('name', u.get('plan'))} — ينتهي {fmt_time(u.get('plan_expiry',''))}"
+    trial = st.trial_left(u)
+    trial_line = f"🎁 نقاط التجربة المجانية: <b>{trial}</b> — تنتهي {fmt_time(u.get('trial_until',''))}\n" if trial > 0 else ""
     txt = (
         f"💎 <b>حسابي</b>\n\n"
         f"👤 الاسم: {tg.esc(u.get('name',''))}\n"
         f"🆔 المعرف: <code>{u.get('id')}</code>\n"
         f"💰 النقاط: <b>{u.get('points',0)}</b>\n"
+        f"{trial_line}"
         f"🤖 محادثات مجانية متبقية اليوم: {left}\n"
         f"⭐ الاشتراك: {tg.esc(plan_txt)}\n"
         f"🎟️ كود الإحالة: <code>{u.get('referral_code','')}</code>\n"
