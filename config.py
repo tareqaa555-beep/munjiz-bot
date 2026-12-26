@@ -65,3 +65,5 @@ DEFAULT_PLANS = {
     "merchant": {"name": "باقة التاجر", "price": 4000, "points": 100, "discount": 0, "days": 30, "desc": "صفحة نشاط تجاري + طلبات ومواعيد غير محدودة + 100 نقطة"},
 }
 FREE_CHAT_DAILY = 5
+TRIAL_DAYS = int(env("TRIAL_DAYS", "7"))
+TRIAL_POINTS = int(env("TRIAL_POINTS", "30"))
