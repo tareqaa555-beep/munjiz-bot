@@ -27,15 +27,15 @@ MAIN_BUTTONS = {
     "💎 حسابي": "account",
     "☎️ الدعم": "support",
 }
-MAIN_KB = {"keyboard": [
-    [{"text": "🤖 المساعد الذكي"}, {"text": "📝 تلخيص وترجمة"}],
-    [{"text": "✍️ محتوى"}, {"text": "🎨 صور وتصاميم"}],
-    [{"text": "🎙️ الصوت"}, {"text": "📁 الملفات"}],
-    [{"text": "🛒 المتجر"}, {"text": "💼 الخدمات والطلبات"}],
-    [{"text": "🏪 نشاطي التجاري"}, {"text": "📅 المواعيد"}],
-    [{"text": "📣 الإعلانات"}, {"text": "💎 حسابي"}],
-    [{"text": "☎️ الدعم"}],
-], "resize_keyboard": True, "is_persistent": True}
+MAIN_KB = {"inline_keyboard": [
+    [{"text": "🤖 المساعد الذكي", "callback_data": "menu:chat"}, {"text": "📝 تلخيص وترجمة", "callback_data": "menu:sum"}],
+    [{"text": "✍️ محتوى", "callback_data": "menu:content"}, {"text": "🎨 صور وتصاميم", "callback_data": "menu:img"}],
+    [{"text": "🎙️ الصوت", "callback_data": "menu:audio"}, {"text": "📁 الملفات", "callback_data": "menu:files"}],
+    [{"text": "🛒 المتجر", "callback_data": "menu:store"}, {"text": "💼 الخدمات والطلبات", "callback_data": "menu:services"}],
+    [{"text": "🏪 نشاطي التجاري", "callback_data": "menu:merchant"}, {"text": "📅 المواعيد", "callback_data": "menu:appts"}],
+    [{"text": "📣 الإعلانات", "callback_data": "menu:ads"}, {"text": "💎 حسابي", "callback_data": "menu:account"}],
+    [{"text": "☎️ الدعم", "callback_data": "menu:support"}],
+]}
 
 def kb(rows):
     return {"inline_keyboard": rows}
@@ -115,7 +115,11 @@ async def send_menu(chat_id, u):
     if st.plan_active(u):
         p = st.get_db()["settings"]["plans"].get(u.get("plan"), {})
         plan = f"\n⭐ اشتراكك: {p.get('name', u.get('plan'))} حتى {fmt_time(u.get('plan_expiry',''))}"
-    txt = f"أهلاً {tg.esc(u.get('name',''))} 👋\nرصيدك: <b>{u.get('points',0)}</b> نقطة | محادثات مجانية اليوم: {left}{plan}\n\nاختر خدمة من القائمة بالأسفل."
+    txt = f"أهلاً {tg.esc(u.get('name',''))} 👋\nرصيدك: <b>{u.get('points',0)}</b> نقطة | محادثات مجانية اليوم: {left}{plan}\n\nاختر خدمة من الأزرار أدناه."
+    if not u.get("kb_inline"):
+        await tg.send_message(chat_id, "✅ تم تحديث القائمة: صارت الأزرار داخل الرسالة ولا تغطي مكان الكتابة.", {"remove_keyboard": True})
+        u["kb_inline"] = True
+        st.save_db()
     await tg.send_message(chat_id, txt, MAIN_KB)
 
 async def show_account(chat_id, u):
@@ -343,6 +347,10 @@ async def create_payment(u, chat_id, kind, item):
     st.save_db()
     await tg.send_message(chat_id, f"✅ تم تسجيل طلب الشراء <code>{p['id']}</code> ({tg.esc(p['label'])} — {p['price']} ريال).\nسيتواصل معك المدير لتأكيد الدفع، وبعدها يُضاف الرصيد/يُفعّل الاشتراك تلقائياً.")
     await notify_admin(f"💳 <b>طلب شراء جديد</b>\nالطلب: <code>{p['id']}</code>\nالمستخدم: {tg.esc(u.get('name',''))} (<code>{u['id']}</code>)\nالمنتج: {tg.esc(p['label'])} — {p['price']} ريال\nالنوع: {'باقة نقاط' if p['kind']=='bundle' else 'اشتراك'}")
+
+async def handle_callback(cq):
+    import features as ft
+    await ft.handle_callback(cq)
 
 async def handle_update(update):
     try:
