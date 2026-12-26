@@ -429,6 +429,9 @@ async def handle_callback(cq):
         reset_state(u)
         await send_menu(chat_id, u)
         return
+    if data == "menu:open":
+        await send_menu(chat_id, u)
+        return
     if data.startswith("menu:"):
         reset_state(u)
         await route_main(chat_id, u, data.split(":", 1)[1])
