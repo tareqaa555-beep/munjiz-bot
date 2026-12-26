@@ -191,12 +191,12 @@ def get_user(uid, name="", username=""):
     if not u:
         ref = uuid.uuid4().hex[:6].upper()
         u = {
-            "id": uid, "name": name or "مستخدم", "username": username or "", "points": 20,
+            "id": uid, "name": name or "مستخدم", "username": username or "", "points": cfg.WELCOME_POINTS,
             "created_at": now_iso(), "last_seen": now_iso(),
             "free_chat_date": "", "free_chat_used": 0,
             "plan": "", "plan_expiry": "", "state": "", "state_data": {},
             "chat_history": [], "referral_code": ref, "referred_by": "",
-            "merchant": None, "welcome_bonus": 20, "kb_inline": True,
+            "merchant": None, "welcome_bonus": cfg.WELCOME_POINTS, "kb_inline": True,
             "trial_points": cfg.TRIAL_POINTS, "trial_until": (datetime.now(timezone.utc) + timedelta(days=cfg.TRIAL_DAYS)).isoformat(),
         }
         db["users"][uid] = u
@@ -207,9 +207,17 @@ def get_user(uid, name="", username=""):
             u["name"] = name
         if username is not None and username != "":
             u["username"] = username
+        migrated = False
         if "trial_until" not in u:
             u["trial_points"] = cfg.TRIAL_POINTS
             u["trial_until"] = (datetime.now(timezone.utc) + timedelta(days=cfg.TRIAL_DAYS)).isoformat()
+            migrated = True
+        wb_old = int(u.get("welcome_bonus", 20) or 0)
+        if wb_old < cfg.WELCOME_POINTS:
+            u["points"] = int(u.get("points", 0)) + (cfg.WELCOME_POINTS - wb_old)
+            u["welcome_bonus"] = cfg.WELCOME_POINTS
+            migrated = True
+        if migrated:
             save_db()
     return u
 
