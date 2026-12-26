@@ -429,6 +429,10 @@ async def handle_callback(cq):
         reset_state(u)
         await send_menu(chat_id, u)
         return
+    if data.startswith("menu:"):
+        reset_state(u)
+        await route_main(chat_id, u, data.split(":", 1)[1])
+        return
     if data == "chat:clear":
         u["chat_history"] = []; st.save_db()
         await tg.send_message(chat_id, "🧹 تم مسح المحادثة. اكتب سؤالك الجديد.")
