@@ -667,6 +667,7 @@ async def show_store(chat_id, u, page=0):
         nav.append(btn("التالي ▶️", f"store:page:{page+1}"))
     if nav:
         rows.append(nav)
+    rows.append([btn("🔙 رجوع", "end")])
     await tg.send_message(chat_id, txt, kb(rows))
 
 async def buy_store_file(chat_id, u, item_id):
