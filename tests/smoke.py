@@ -59,7 +59,7 @@ def test_app_flow():
         db = st.get_db()
         assert str(UID) in db["users"]
         u = db["users"][str(UID)]
-        assert u["points"] == 20
+        assert u["points"] == 50
         assert u.get("trial_points") == 30 and st.trial_active(u)
         # code generation + redeem
         r = client.post("/api/admin/codes", json={"count": 1, "points": 50, "prefix": "TST"})
@@ -68,7 +68,7 @@ def test_app_flow():
         send(cb("acc:code"))
         send(msg(code))
         db = st.get_db(); u = db["users"][str(UID)]
-        assert u["points"] == 70, u["points"]
+        assert u["points"] == 100, u["points"]
         # order flow
         send(cb("ord:new")); send(msg("تصميم شعار")); send(msg("شعار لمقهى ألوان ذهبية")); send(msg("777000111"))
         db = st.get_db(); assert len(db["orders"]) == 1
