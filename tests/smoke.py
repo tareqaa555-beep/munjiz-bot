@@ -60,6 +60,7 @@ def test_app_flow():
         assert str(UID) in db["users"]
         u = db["users"][str(UID)]
         assert u["points"] == 20
+        assert u.get("trial_points") == 30 and st.trial_active(u)
         # code generation + redeem
         r = client.post("/api/admin/codes", json={"count": 1, "points": 50, "prefix": "TST"})
         assert r.status_code == 200, r.text
@@ -74,10 +75,12 @@ def test_app_flow():
         # appointment flow
         send(cb("appt:new")); send(msg("اجتماع عميل")); send(msg("2030-01-01 18:00")); send(cb("appt:rem:30"))
         db = st.get_db(); assert len(db["appointments"]) == 1
-        # qr flow
-        pts_before = u["points"]
+        # qr flow (uses trial points first)
+        u = st.get_db()["users"][str(UID)]
+        pts_before, trial_before = u["points"], u["trial_points"]
         send(cb("file:qr")); send(msg("https://example.com"))
-        db = st.get_db(); assert db["users"][str(UID)]["points"] == pts_before - 1
+        db = st.get_db(); u2 = db["users"][str(UID)]
+        assert u2["trial_points"] == trial_before - 1 and u2["points"] == pts_before
         # store add + buy
         png = fl.qr_png("test-store")
         r = client.post("/api/admin/store", json={"title": "ملف تجربة", "desc": "وصف", "price_points": 5, "filename": "qr.png", "data_base64": base64.b64encode(png).decode()})
