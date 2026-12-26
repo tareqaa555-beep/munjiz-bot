@@ -513,7 +513,7 @@ def hist(u):
 async def start_chat(chat_id, u):
     u["state"] = "chat"; u["state_data"] = {}; st.save_db()
     left = st.free_chat_left(u)
-    await tg.send_message(chat_id, f"🤖 <b>المساعد الذكي</b>\nاكتب سؤالك أو طلبك وسأجيبك.\nمحادثات مجانية متبقية اليوم: {left}، ثم كل رسالة بنقطة واحدة.", kb([[btn("🛑 إنهاء المحادثة", "end")], [btn("🧹 محادثة جديدة", "chat:clear")]]))
+    await tg.send_message(chat_id, f"🤖 <b>المساعد الذكي</b>\nاكتب سؤالك أو طلبك وسأجيبك.\nمحادثات مجانية متبقية اليوم: {left}، ثم كل رسالة بنقطة واحدة.", kb([[btn("🛑 إنهاء المحادثة", "end")], [btn("🧹 محادثة جديدة", "chat:clear")], [btn("🏠 القائمة الرئيسية", "menu:open")]]))
 
 async def process_chat(chat_id, u, text):
     cost, free = charge(u, "chat")
@@ -528,14 +528,14 @@ async def process_chat(chat_id, u, text):
     except Exception as e:
         log.warning("chat failed: %s", e)
         refund(u, cost, free)
-        await tg.send_message(chat_id, "⚠️ تعذر الحصول على رد الآن. لم تُخصم نقاط، حاول مرة أخرى.")
+        await tg.send_message(chat_id, "⚠️ تعذر الحصول على رد الآن. لم تُخصم نقاط، حاول مرة أخرى.", kb([[btn("🏠 القائمة الرئيسية", "menu:open")]]))
         return
     hist(u).append({"role": "user", "text": text})
     hist(u).append({"role": "assistant", "text": reply})
     u["chat_history"] = hist(u)[-16:]
     st.save_db()
     note = "مجاناً" if free else f"-{cost} نقطة"
-    await safe_send(chat_id, reply + f"\n\n<i>— مُنجِز ({note})</i>")
+    await safe_send(chat_id, reply + f"\n\n<i>— مُنجِز ({note})</i>", kb([[btn("🏠 القائمة الرئيسية", "menu:open")]]))
 
 async def process_summarize(chat_id, u, text, mode):
     if len(text.strip()) < 10:
