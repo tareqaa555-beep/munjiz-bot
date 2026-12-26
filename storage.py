@@ -196,7 +196,7 @@ def get_user(uid, name="", username=""):
             "free_chat_date": "", "free_chat_used": 0,
             "plan": "", "plan_expiry": "", "state": "", "state_data": {},
             "chat_history": [], "referral_code": ref, "referred_by": "",
-            "merchant": None, "welcome_bonus": 20,
+            "merchant": None, "welcome_bonus": 20, "kb_inline": True,
         }
         db["users"][uid] = u
         save_db()
