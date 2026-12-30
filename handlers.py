@@ -25,6 +25,7 @@ IMAGE_INTENT = re.compile(
     re.I,
 )
 POSTER_HINT = re.compile(r"(بوستر|ملصق|شعار|لوجو|لوقو|بروشور|غلاف)", re.I)
+VIDEO_HINT = re.compile(r"(فيديو|موشن|مقطع)", re.I)
 TTS_INTENT = re.compile(r"^(حول|حوّل|اقرأ|اقرء|اقرا|سمعني|اسمعني|سجل)\b.*(صوت|صوتي|mp3|الصوت)", re.I)
 
 
@@ -545,7 +546,7 @@ async def _send_chat_reply(chat_id, u, text, cost, free, remember=None):
 async def process_chat(chat_id, u, text):
     # خدمات من داخل الدردشة: صور و بوسترات و صوت
     if IMAGE_INTENT.search(text) and len(text) < 500:
-        mode = "poster" if POSTER_HINT.search(text) else "image"
+        mode = "video" if VIDEO_HINT.search(text) else ("poster" if POSTER_HINT.search(text) else "image")
         await process_image(chat_id, u, text, mode)
         hist(u).append({"role": "user", "text": text[:1500]})
         hist(u).append({"role": "assistant", "text": "[أرسل صورة]"})
