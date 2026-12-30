@@ -383,7 +383,7 @@ async def api_settings_update(request: Request, _=Depends(require_admin)):
         if k in d:
             try: s[k] = int(d[k])
             except Exception: pass
-    for k in ("store_title", "admin_note"):
+    for k in ("store_title", "admin_note", "ai_prompt", "ai_training"):
         if k in d:
             s[k] = str(d[k])
     if "bundles" in d and isinstance(d["bundles"], list):
@@ -458,7 +458,7 @@ th{color:var(--mut);font-weight:normal;font-size:12px;background:#fafbfc}
 <div id="pane"></div>
 </div>
 <script>
-const TABS=[['overview','نظرة عامة'],['payments','المدفوعات'],['orders','الطلبات'],['users','المستخدمون'],['codes','أكواد الشحن'],['store','المتجر'],['providers','مزودو الخدمات'],['merchants','التجار'],['ads','الإعلانات'],['tickets','الدعم'],['appointments','المواعيد'],['settings','الإعدادات']];
+const TABS=[['overview','نظرة عامة'],['payments','المدفوعات'],['orders','الطلبات'],['users','المستخدمون'],['codes','أكواد الشحن'],['store','المتجر'],['providers','مزودو الخدمات'],['merchants','التجار'],['ads','الإعلانات'],['tickets','الدعم'],['appointments','المواعيد'],['settings','الإعدادات'],['training','🧠 التدريب والبرومبت']];
 let cur='overview', cache={};
 async function api(path,method='GET',body){
   const opt={method,headers:{}};
@@ -513,6 +513,8 @@ async function replyTicket(id){const v=prompt('نص الرد الذي سيرسل
 VIEWS.appointments=async p=>{const d=await api('/api/admin/appointments');p.innerHTML='<div class="panel"><h3>المواعيد</h3>'+(d.appointments.length?'<table><tr><th>العنوان</th><th>المستخدم</th><th>الوقت</th><th>التذكير</th><th>الحالة</th><th></th></tr>'+d.appointments.map(a=>'<tr><td>'+esc(a.title)+'</td><td>'+esc(a.user_id)+'</td><td>'+fmt(a.when)+'</td><td>'+(a.reminded?'تم':'بانتظار')+'</td><td>'+(a.cancelled?'<span class="badge bad">ملغي</span>':a.done?'<span class="badge">منتهي</span>':'<span class="badge ok">نشط</span>')+'</td><td><button class="btn sm red" onclick="delAppt(\''+a.id+'\')">حذف</button></td></tr>').join('')+'</table>':'<div class="mut">لا توجد مواعيد.</div>')+'</div>';};
 async function delAppt(id){try{await api('/api/admin/appointments/'+id,'DELETE');show(cur);}catch(e){alert(e.message);}}
 VIEWS.settings=async p=>{const d=await api('/api/admin/settings');p.innerHTML='<div class="panel"><h3>الإعدادات</h3><div class="row"><input id="setStore" value="'+esc(d.settings.store_title||'')+'" placeholder="اسم المتجر"><input id="setFree" type="number" value="'+d.settings.free_chat_daily+'" placeholder="محادثات مجانية يومياً"></div><h3>الأسعار (نقاط)</h3><div class="row" id="pricesRow">'+Object.entries(d.settings.prices).map(([k,v])=>'<label style="min-width:110px;flex:1">'+k+'<input data-price="'+k+'" type="number" value="'+v+'" style="margin-top:4px"></label>').join('')+'</div><button class="btn gold" onclick="saveSettings()">حفظ الإعدادات</button><div id="setMsg"></div></div><div class="panel"><h3>إرسال رسالة جماعية</h3><div class="row"><textarea id="bcText" placeholder="نص الرسالة لكل المستخدمين"></textarea></div><button class="btn" onclick="sendBroadcast()">إرسال للجميع</button><div id="bcMsg"></div></div>';};
+VIEWS.training=async p=>{const d=await api('/api/admin/settings');const s=d.settings;p.innerHTML='<div class="panel"><h3>🧠 البرومبت الأساسي (شخصية البوت)</h3><div class="mut">تعليمات النظام للبوت في كل رد. اتركه فارغاً لاستخدام البرومبت الافتراضي.</div><textarea id="trPrompt" style="width:100%;min-height:160px;margin-top:8px"></textarea></div><div class="panel"><h3>📚 التدريب: أي شيء تبيه البوت يعرفه</h3><div class="mut">معلومات وتعليمات إضافية يلتزم بها البوت (خدماتك، أسعارك، أسلوب الرد، أسئلة العملاء الشائعة...).</div><textarea id="trTraining" style="width:100%;min-height:280px;margin-top:8px" placeholder="اكتب هنا كل ما تريد أن يتعلمه البوت..."></textarea></div><button class="btn gold" onclick="saveTraining()">حفظ التدريب والبرومبت</button><div id="trMsg"></div>';document.getElementById('trPrompt').value=s.ai_prompt||'';document.getElementById('trTraining').value=s.ai_training||'';};
+async function saveTraining(){try{await api('/api/admin/settings','POST',{ai_prompt:document.getElementById('trPrompt').value,ai_training:document.getElementById('trTraining').value});toast(document.getElementById('trMsg'),'تم الحفظ');}catch(e){alert(e.message);}}
 async function saveSettings(){const prices={};document.querySelectorAll('[data-price]').forEach(i=>prices[i.dataset.price]=+i.value);try{await api('/api/admin/settings','POST',{prices,store_title:document.getElementById('setStore').value,free_chat_daily:+document.getElementById('setFree').value});toast(document.getElementById('setMsg'),'تم الحفظ');}catch(e){alert(e.message);}}
 async function sendBroadcast(){if(!confirm('إرسال الرسالة لكل المستخدمين؟'))return;try{const d=await api('/api/admin/broadcast','POST',{text:document.getElementById('bcText').value});toast(document.getElementById('bcMsg'),'أُرسلت لـ '+d.sent+' وفشلت '+d.failed);}catch(e){alert(e.message);}}
 boot();
