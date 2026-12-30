@@ -61,52 +61,34 @@ def test_app_flow():
         u = db["users"][str(UID)]
         assert u["points"] == 100
         assert u.get("trial_points") == 30 and st.trial_active(u)
-        # code generation + redeem
+        # unknown command -> still chat welcome (chat-only bot)
+        send(msg("/anything"))
+        assert st.get_db()["users"][str(UID)]["state"] == "chat"
+        # code generation still works via admin
         r = client.post("/api/admin/codes", json={"count": 1, "points": 50, "prefix": "TST"})
         assert r.status_code == 200, r.text
         code = r.json()["codes"][0]["code"]
-        send(cb("acc:code"))
-        send(msg(code))
-        db = st.get_db(); u = db["users"][str(UID)]
-        assert u["points"] == 150, u["points"]
-        # order flow
-        send(cb("ord:new")); send(msg("تصميم شعار")); send(msg("شعار لمقهى ألوان ذهبية")); send(msg("777000111"))
-        db = st.get_db(); assert len(db["orders"]) == 1
-        # appointment flow
-        send(cb("appt:new")); send(msg("اجتماع عميل")); send(msg("2030-01-01 18:00")); send(cb("appt:rem:30"))
-        db = st.get_db(); assert len(db["appointments"]) == 1
-        # qr flow (uses trial points first)
+        assert code.startswith("TST")
+        # settings save incl training & prompt
+        r = client.post("/api/admin/settings", json={"prices": {"image": 21}, "free_chat_daily": 5, "ai_prompt": "برومبت تجربة", "ai_training": "الرد دائماً بكلمة تم"})
+        assert r.status_code == 200, r.text
+        s = st.get_db()["settings"]
+        assert s["prices"]["image"] == 21
+        assert s["ai_training"] == "الرد دائماً بكلمة تم"
+        assert client.get("/api/admin/settings").json()["settings"]["ai_prompt"] == "برومبت تجربة"
+        import handlers as h
+        sp = h.build_system_prompt()
+        assert "برومبت تجربة" in sp and "الرد دائماً بكلمة تم" in sp
+        assert "saveTraining" in client.get("/admin").text
+        # chat message handled gracefully (no AI key in CI -> friendly error, no points lost)
+        pts = st.get_db()["users"][str(UID)]["points"]
+        send(msg("مرحبا"))
         u = st.get_db()["users"][str(UID)]
-        pts_before, trial_before = u["points"], u["trial_points"]
-        send(cb("file:qr")); send(msg("https://example.com"))
-        db = st.get_db(); u2 = db["users"][str(UID)]
-        assert u2["trial_points"] == trial_before - 1 and u2["points"] == pts_before
-        # store add + buy
-        png = fl.qr_png("test-store")
-        r = client.post("/api/admin/store", json={"title": "ملف تجربة", "desc": "وصف", "price_points": 5, "filename": "qr.png", "data_base64": base64.b64encode(png).decode()})
-        assert r.status_code == 200, r.text
-        sid = r.json()["item"]["id"]
-        pts_before = db["users"][str(UID)]["points"] if False else st.get_db()["users"][str(UID)]["points"]
-        send(cb("store:buy:" + sid))
-        assert st.get_db()["users"][str(UID)]["points"] == pts_before - 5
-        # payment request + admin paid
-        send(cb("buy:b100"))
-        db = st.get_db(); pay = db["payments"][-1]
-        pts_before = db["users"][str(UID)]["points"]
-        r = client.post("/api/admin/payments/%s" % pay["id"], json={"status": "paid"})
-        assert r.status_code == 200, r.text
-        assert st.get_db()["users"][str(UID)]["points"] == pts_before + 100
-        # settings save
-        r = client.post("/api/admin/settings", json={"prices": {"image": 21}, "free_chat_daily": 5})
-        assert r.status_code == 200
-        assert st.get_db()["settings"]["prices"]["image"] == 21
-        # payment cancellation no points
-        send(cb("buy:b300")); pay = st.get_db()["payments"][-1]
-        r = client.post("/api/admin/payments/%s" % pay["id"], json={"status": "cancelled"})
-        assert r.status_code == 200 and st.get_db()["payments"][-1]["status"] == "cancelled"
-        # provider flow
-        send(cb("prov:add")); [send(msg(x)) for x in ["مقهى النور", "مطعم", "قهوة مختصة", "777", "صنعاء"]]
-        db = st.get_db(); assert db["providers"][-1]["active"] is False
+        assert u["points"] == pts, u["points"]
+        assert u["state"] == "chat"
+        # phone-less/other message types don't crash
+        send({"update_id": 3, "message": {"chat": {"id": UID}, "from": {"id": UID, "first_name": "تجربة"}, "sticker": {"file_id": "x"}}})
+        db = st.get_db(); assert str(UID) in db["users"]
         # cron endpoint
         assert client.get("/cron?key=testcron").status_code == 200
         assert client.get("/cron?key=bad").status_code == 403
