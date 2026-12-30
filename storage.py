@@ -38,6 +38,8 @@ def default_db():
             "free_chat_daily": cfg.FREE_CHAT_DAILY,
             "store_title": "متجر مُنجِز",
             "admin_note": "",
+            "ai_prompt": "",
+            "ai_training": "",
         },
     }
 
