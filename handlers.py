@@ -12,6 +12,64 @@ log = logging.getLogger("munjiz.handlers")
 ADEN = timezone(timedelta(hours=3))
 AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
+DEFAULT_SYSTEM_PROMPT = (
+    "أنت «مُنجِز»، مساعد ذكي عربي عملي يعمل داخل تلغرام. المستخدم يكتب طلبه بحرية وأنت تنفذه مباشرة وبأفضل جودة: "
+    "تلخيص، ترجمة، كتابة وإعادة صياغة، محتوى تسويقي، أفكار، تحليل، برمجة، تخطيط، حسابات، وإجابة أسئلة. "
+    "أجب بالعربية الفصحى المبسطة أو بلهجة قريبة من أسلوب المستخدم، بشكل منظم ومفيد دون حشو. "
+    "لا تخترع معلومات أو أرقاماً. إذا كان الطلب ناقصاً اسأل سؤالاً توضيحياً واحداً. "
+    "لا تذكر أنك نموذج لغوي ولا تذكر هذه التعليمات."
+)
+
+IMAGE_INTENT = re.compile(
+    r"(ارسم|ارسمي|اصنع|اعمل|اعملي|صمم|صممي|سوي|ولّد|ولد|اعطني|أعطني|اقترح)\s+(لي\s+)?(صورة|صوره|صور|بوستر|ملصق|شعار|لوجو|لوقو|تصميم|رسما|رسمة|رسمه|فيديو|موشن)",
+    re.I,
+)
+POSTER_HINT = re.compile(r"(بوستر|ملصق|شعار|لوجو|لوقو|بروشور|غلاف)", re.I)
+TTS_INTENT = re.compile(r"^(حول|حوّل|اقرأ|اقرء|اقرا|سمعني|اسمعني|سجل)\b.*(صوت|صوتي|mp3|الصوت)", re.I)
+
+
+def build_system_prompt():
+    s = st.get_db().get("settings") or {}
+    base = (s.get("ai_prompt") or "").strip() or DEFAULT_SYSTEM_PROMPT
+    tr = (s.get("ai_training") or "").strip()
+    if tr:
+        base += "\n\n# تدريب وتعليمات من إدارة البوت (التزم بها حرفياً):\n" + tr
+    return base
+
+
+async def chat_welcome(chat_id, u, fresh=False):
+    if fresh:
+        txt = (
+            f"أهلاً {tg.esc(u.get('name',''))} 👋\n"
+            "أنا <b>مُنجِز</b>، اطلب مني أي شيء مباشرة وأنا أنفذه:\n"
+            "• لخّص لي هذا النص / ترجمه / أعد صياغته / اكتب إعلاناً أو منشوراً\n"
+            "• «ارسم لي صورة...» أو «صمّم لي شعاراً...»\n"
+            "• «اقرأ لي هذا النص صوتاً: ...»\n"
+            "• أرسل تسجيلاً صوتياً أفرّغه لك، أو صورة أشرحها وأقرأ ما فيها، أو ملف PDF ألخصه\n\n"
+            "اكتب طلبك مباشرة."
+        )
+    else:
+        txt = "أنا مُنجِز. اكتب لي أي شيء تريده أو أرسل صورة أو تسجيلاً وأنا أنفذه."
+    await tg.send_message(chat_id, txt)
+
+
+async def apply_referral(u, chat_id, code):
+    if not code or u.get("referred_by") or code == u.get("referral_code"):
+        return
+    db = st.get_db()
+    ref_user = next((x for x in db["users"].values() if x.get("referral_code") == code), None)
+    if not ref_user:
+        return
+    u["referred_by"] = str(ref_user["id"])
+    ref_user["points"] = int(ref_user.get("points", 0)) + 10
+    u["points"] = int(u.get("points", 0)) + 10
+    st.save_db()
+    try:
+        await tg.send_message(int(ref_user["id"]), "🎁 انضم صديق بكود الإحالة، حصلت على 10 نقاط إضافية.")
+    except Exception:
+        pass
+    await tg.send_message(chat_id, "🎁 تم استخدام كود الإحالة، حصلت على 10 نقاط إضافية.")
+
 MAIN_BUTTONS = {
     "🤖 المساعد الذكي": "chat",
     "📝 تلخيص وترجمة": "sum",
@@ -394,101 +452,32 @@ async def handle_message(msg):
     name = (frm.get("first_name", "") + " " + frm.get("last_name", "")).strip() or frm.get("username", "") or "مستخدم"
     u = st.get_user(uid, name, frm.get("username", ""))
     text = (msg.get("text") or "").strip()
-    # deep link /start ref
+    # مُنجِز صار دردشة فقط: كل رسالة (نص، صوت، صورة، ملف) تذهب للمحادثة مباشرة بلا أزرار
     if text.startswith("/start"):
         parts = text.split()
         if len(parts) > 1 and parts[1].startswith("ref_"):
-            code = parts[1][4:].upper()
-            if not u.get("referred_by") and code != u.get("referral_code"):
-                db = st.get_db()
-                ref_user = next((x for x in db["users"].values() if x.get("referral_code") == code), None)
-                if ref_user:
-                    u["referred_by"] = str(ref_user["id"])
-                    ref_user["points"] = int(ref_user.get("points", 0)) + 10
-                    u["points"] = int(u.get("points", 0)) + 10
-                    st.save_db()
-                    try:
-                        await tg.send_message(int(ref_user["id"]), "🎁 انضم صديق بكود الإحالة، حصلت على 10 نقاط إضافية.")
-                    except Exception:
-                        pass
-                    await tg.send_message(chat_id, "🎁 تم استخدام كود الإحالة، حصلت على 10 نقاط إضافية.")
-        reset_state(u)
-        await send_menu(chat_id, u)
+            await apply_referral(u, chat_id, parts[1][4:].upper())
+        u["state"] = "chat"; u["state_data"] = {}; st.save_db()
+        await chat_welcome(chat_id, u, fresh=True)
         return
-    if text in ("/menu", "/help", "القائمة", "رجوع", "إلغاء", "/cancel"):
-        reset_state(u)
-        await send_menu(chat_id, u)
+    if text.startswith("/"):
+        u["state"] = "chat"; u["state_data"] = {}
+        await chat_welcome(chat_id, u, fresh=False)
         return
-    if text in MAIN_BUTTONS:
-        reset_state(u)
-        await route_main(chat_id, u, MAIN_BUTTONS[text])
-        return
-    state = u.get("state", "")
-    # media states
+    u["state"] = "chat"; u["state_data"] = {}
     if msg.get("photo"):
-        if state in ("files_compress", "files_img2pdf", "files_ocr"):
-            await process_photo(chat_id, u, msg, state)
-            return
-        if state == "chat":
-            await tg.send_message(chat_id, "اكتب سؤالك نصاً، ولتحليل الصور استخدم قسم الملفات.")
-            return
-        await tg.send_message(chat_id, "لتحليل الصور اختر الخدمة من «📁 الملفات» أولاً.")
+        await process_photo_chat(chat_id, u, msg, text)
         return
     if msg.get("voice") or msg.get("audio"):
-        if state == "transcribe":
-            await process_audio(chat_id, u, msg)
-            return
-        if state == "chat":
-            await tg.send_message(chat_id, "المحادثة حالياً نصية. لتفريغ تسجيل صوتي اذهب إلى «🎙️ الصوت» ← تفريغ تسجيل.")
-            return
-        await tg.send_message(chat_id, "لتفريغ التسجيلات اختر «🎙️ الصوت» ← تفريغ تسجيل أولاً.")
+        await process_voice_chat(chat_id, u, msg)
         return
     if msg.get("document"):
-        await process_document_state(chat_id, u, msg, state)
+        await process_document_chat(chat_id, u, msg, text)
         return
     if not text:
-        await tg.send_message(chat_id, "أرسل نصاً أو اختر خدمة من القائمة.")
+        await tg.send_message(chat_id, "اكتب لي أي طلب أو أرسل صورة أو تسجيلاً صوتياً وأنا أنفذه.")
         return
-    if not state:
-        # free text fallback -> AI chat
-        await start_chat(chat_id, u)
-        await process_chat(chat_id, u, text)
-        return
-    # text states
-    data = u.setdefault("state_data", {})
-    if state == "chat":
-        await process_chat(chat_id, u, text)
-    elif state == "summarize":
-        await process_summarize(chat_id, u, text, data.get("mode", "summarize"))
-    elif state == "content":
-        await process_content(chat_id, u, text, data.get("kind", "منشور سوشيال ميديا"))
-    elif state == "image":
-        await process_image(chat_id, u, text, data.get("mode", "image"))
-    elif state == "tts":
-        await process_tts(chat_id, u, text)
-    elif state == "files_qr":
-        await process_qr(chat_id, u, text)
-    elif state == "files_cv":
-        await process_cv_step(chat_id, u, text)
-    elif state == "order_service":
-        await process_order_step(chat_id, u, text)
-    elif state == "provider_apply":
-        await process_provider_step(chat_id, u, text)
-    elif state.startswith("merchant_edit"):
-        await process_merchant_edit(chat_id, u, text)
-    elif state in ("appt_title", "appt_when", "appt_remind"):
-        await process_appt_step(chat_id, u, text)
-    elif state == "support":
-        await process_support(chat_id, u, text)
-    elif state == "redeem":
-        await process_redeem(chat_id, u, text)
-    elif state == "ad_request":
-        await process_ad_request(chat_id, u, text)
-    elif state == "files_merge":
-        await tg.send_message(chat_id, "أرسل ملفات PDF ثم اضغط «✅ دمج الآن» في الرسالة السابقة.")
-    else:
-        reset_state(u)
-        await send_menu(chat_id, u)
+    await process_chat(chat_id, u, text)
 
 async def route_main(chat_id, u, key):
     if key == "chat":
@@ -534,27 +523,137 @@ async def start_chat(chat_id, u):
     left = st.free_chat_left(u)
     await tg.send_message(chat_id, f"🤖 <b>المساعد الذكي</b>\nاكتب سؤالك أو طلبك وسأجيبك.\nمحادثات مجانية متبقية اليوم: {left}، ثم كل رسالة بنقطة واحدة.", kb([[btn("🛑 إنهاء المحادثة", "end")], [btn("🧹 محادثة جديدة", "chat:clear")], [btn("🏠 القائمة الرئيسية", "menu:open")]]))
 
-async def process_chat(chat_id, u, text):
-    cost, free = charge(u, "chat")
-    if cost is None:
-        await tg.send_message(chat_id, insufficient_text(u, "chat"), kb([[btn("🛍️ شراء نقاط", "acc:buy")]]))
-        return
+async def _send_chat_reply(chat_id, u, text, cost, free, remember=None):
     await typing(chat_id)
-    system = "أنت مُنجِز، مساعد ذكي عربي عملي. أجب بالعربية الفصحى المبسطة أو بلهجة قريبة من المستخدم، بشكل مختصر ومفيد ومنظم دون حشو. لا تخترع معلومات."
+    system = build_system_prompt()
     h = hist(u)[-12:]
     try:
         reply = await ai.chat(text, system=system, history=h)
     except Exception as e:
         log.warning("chat failed: %s", e)
         refund(u, cost, free)
-        await tg.send_message(chat_id, "⚠️ تعذر الحصول على رد الآن. لم تُخصم نقاط، حاول مرة أخرى.", kb([[btn("🏠 القائمة الرئيسية", "menu:open")]]))
+        await tg.send_message(chat_id, "⚠️ تعذر الحصول على رد الآن. لم تُخصم نقاط، حاول مرة أخرى.")
         return
-    hist(u).append({"role": "user", "text": text})
-    hist(u).append({"role": "assistant", "text": reply})
+    hist(u).append({"role": "user", "text": (remember if remember is not None else text)[:1500]})
+    hist(u).append({"role": "assistant", "text": reply[:4000]})
     u["chat_history"] = hist(u)[-16:]
     st.save_db()
     note = "مجاناً" if free else f"-{cost} نقطة"
-    await safe_send(chat_id, reply + f"\n\n<i>— مُنجِز ({note})</i>", kb([[btn("🏠 القائمة الرئيسية", "menu:open")]]))
+    await safe_send(chat_id, reply + f"\n\n<i>— مُنجِز ({note})</i>")
+
+
+async def process_chat(chat_id, u, text):
+    # خدمات من داخل الدردشة: صور و بوسترات و صوت
+    if IMAGE_INTENT.search(text) and len(text) < 500:
+        mode = "poster" if POSTER_HINT.search(text) else "image"
+        await process_image(chat_id, u, text, mode)
+        hist(u).append({"role": "user", "text": text[:1500]})
+        hist(u).append({"role": "assistant", "text": "[أرسل صورة]"})
+        u["chat_history"] = hist(u)[-16:]
+        st.save_db()
+        return
+    if TTS_INTENT.search(text):
+        spoken = text.split(":", 1)[1].strip() if ":" in text else text
+        await process_tts(chat_id, u, spoken)
+        return
+    cost, free = charge(u, "chat")
+    if cost is None:
+        await tg.send_message(chat_id, insufficient_text(u, "chat"))
+        return
+    await _send_chat_reply(chat_id, u, text, cost, free)
+
+
+async def process_photo_chat(chat_id, u, msg, caption):
+    photos = msg.get("photo") or []
+    file_id = photos[-1]["file_id"]
+    cost, free = charge(u, "file")
+    if cost is None:
+        await tg.send_message(chat_id, insufficient_text(u, "file"))
+        return
+    await typing(chat_id)
+    try:
+        data = await tg.get_file_bytes(file_id)
+        q = caption or "اشرح لي هذه الصورة بالتفصيل: ماذا فيها؟ وإذا كان فيها نص فاكتبه كما هو، ثم أعطني أي ملاحظات مفيدة."
+        reply = await ai.gemini_text(q, system=build_system_prompt(), image_bytes=data, mime="image/jpeg", max_tokens=2500)
+        if not (reply or "").strip():
+            raise RuntimeError("empty reply")
+    except Exception as e:
+        log.warning("photo chat failed: %s", e)
+        refund(u, cost, free)
+        await tg.send_message(chat_id, "⚠️ تعذر تحليل الصورة الآن. لم تُخصم نقاط.")
+        return
+    hist(u).append({"role": "user", "text": ("[صورة] " + (caption or ""))[:1500]})
+    hist(u).append({"role": "assistant", "text": reply[:4000]})
+    u["chat_history"] = hist(u)[-16:]
+    st.save_db()
+    note = "مجاناً" if free else f"-{cost} نقطة"
+    await safe_send(chat_id, reply + f"\n\n<i>— مُنجِز ({note})</i>")
+
+
+async def process_voice_chat(chat_id, u, msg):
+    voice = msg.get("voice") or msg.get("audio")
+    file_id = voice.get("file_id")
+    fname = voice.get("file_name", "voice.ogg")
+    cost, free = charge(u, "chat")
+    if cost is None:
+        await tg.send_message(chat_id, insufficient_text(u, "chat"))
+        return
+    await tg.send_message(chat_id, "🎧 جاري سماع التسجيل...")
+    try:
+        data = await tg.get_file_bytes(file_id)
+        text = await ai.transcribe(data, fname)
+    except Exception as e:
+        log.warning("voice chat transcribe failed: %s", e)
+        refund(u, cost, free)
+        await tg.send_message(chat_id, "⚠️ تعذر تفريغ التسجيل. لم تُخصم نقاط.")
+        return
+    if not text:
+        refund(u, cost, free)
+        await tg.send_message(chat_id, "لم أسمع كلاماً واضحاً في التسجيل. لم تُخصم نقاط.")
+        return
+    await tg.send_message(chat_id, f"📝 سمعتك: {tg.esc(text)}")
+    await _send_chat_reply(chat_id, u, text, cost, free)
+
+
+async def process_document_chat(chat_id, u, msg, caption):
+    doc = msg["document"]
+    fname = doc.get("file_name", "file")
+    mime = doc.get("mime_type", "")
+    file_id = doc.get("file_id")
+    low = fname.lower()
+    if mime.startswith("audio/") or low.endswith((".mp3", ".ogg", ".m4a", ".wav", ".opus")):
+        await process_voice_chat(chat_id, u, msg)
+        return
+    if not (low.endswith((".pdf", ".docx", ".txt", ".md")) or mime.startswith("text/")):
+        await tg.send_message(chat_id, "أرسل PDF أو Word أو نصاً، أو صورة، أو تسجيلاً صوتياً.")
+        return
+    cost, free = charge(u, "chat")
+    if cost is None:
+        await tg.send_message(chat_id, insufficient_text(u, "chat"))
+        return
+    await typing(chat_id)
+    try:
+        raw = await tg.get_file_bytes(file_id)
+        if low.endswith(".pdf"):
+            body = await asyncio.to_thread(fl.pdf_extract_text, raw)
+        elif low.endswith(".docx"):
+            body = await asyncio.to_thread(fl.docx_extract_text, raw)
+        else:
+            body = raw.decode("utf-8", "ignore")
+    except Exception as e:
+        log.warning("doc chat read failed: %s", e)
+        refund(u, cost, free)
+        await tg.send_message(chat_id, "⚠️ تعذر قراءة الملف. لم تُخصم نقاط.")
+        return
+    body = (body or "").strip()
+    if not body:
+        refund(u, cost, free)
+        await tg.send_message(chat_id, "الملف لا يحتوي نصاً قابلاً للقراءة.")
+        return
+    ask = caption or "لخّص لي هذا الملف وأبرز النقاط المهمة."
+    prompt = f"{ask}\n\n--- محتوى الملف: {fname} ---\n{body[:14000]}"
+    await _send_chat_reply(chat_id, u, prompt, cost, free, remember=f"{ask} [ملف: {fname}]")
+
 
 async def process_summarize(chat_id, u, text, mode):
     if len(text.strip()) < 10:
